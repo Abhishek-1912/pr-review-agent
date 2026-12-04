@@ -29,6 +29,7 @@ GitHub Actions ──► fetch PR diff (GitHub API)
 - **Never trusts AI output blindly:** the model returns structured JSON; every file/line is checked against the diff before posting (GitHub rejects the whole review if one line is wrong). Issues on invalid lines fall back to the summary.
 - **Provider-agnostic AI layer:** switch between `mock`, `groq` (free tier) and `anthropic` (Claude) with one setting.
 - **No spam:** on new pushes it updates its summary comment and replaces its old inline comments.
+- **Skips noise files** (lockfiles, `dist/`/`build/`, minified code, source maps, snapshots, binaries) before the AI sees them: fewer tokens, no pointless comments. Add your own patterns with `REVIEW_IGNORE`.
 - **Skips draft PRs**, truncates very large diffs, and uses a least-privilege `GITHUB_TOKEN`.
 - **Zero dependencies:** plain Node.js 20+ with built-in `fetch`.
 
@@ -38,6 +39,7 @@ GitHub Actions ──► fetch PR diff (GitHub API)
 |---|---|
 | `src/ai.js` | Talks to the configured LLM provider |
 | `src/prompt.js` | Reviewer instructions and JSON output format |
+| `src/filter.js` | Drops lockfiles, build output and other generated files from the diff |
 | `src/diff.js` | Parses unified diffs: line numbers and which lines can take comments |
 | `src/review.js` | Core step: diff in → validated, structured review out |
 | `src/format.js` | Renders the review as GitHub Markdown or terminal text |
@@ -55,6 +57,8 @@ GitHub Actions ──► fetch PR diff (GitHub API)
 4. Open a pull request. The review appears as a comment within a minute.
 
 To use Claude instead: add an `ANTHROPIC_API_KEY` secret and a repository **variable** `AI_PROVIDER=anthropic`.
+
+To skip more files, add a repository **variable** `REVIEW_IGNORE` with comma-separated globs, e.g. `docs/**, legacy/**, **/*.sql`.
 
 > Note: GitHub does not give secrets to workflows triggered by PRs from forks, so the review runs only on PRs from branches in the same repo.
 
@@ -75,5 +79,5 @@ npm test                                               # run unit tests
 ## Roadmap
 
 - [x] Inline comments on specific lines
-- [ ] Ignore generated files (lockfiles, build output)
+- [x] Ignore generated files (lockfiles, build output)
 - [ ] Repo-specific review rules from a config file
