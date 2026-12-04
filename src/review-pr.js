@@ -67,7 +67,7 @@ async function main() {
     console.log(`Inline review posted: ${url}`);
   }
 
-  const result = await upsertReviewComment(repo, number, formatSummary(review, currentProvider()));
+  const result = await upsertReviewComment(repo, number, formatSummary(review, currentProvider(), pr.head.sha));
   console.log(`Summary comment ${result.action}: ${result.url}`);
 }
 

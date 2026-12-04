@@ -107,3 +107,31 @@ export async function createInlineReview(repo, number, commitId, comments) {
   });
   return (await res.json()).html_url;
 }
+
+// ---------- Used by the daily digest ----------
+
+/** All open PRs in the repo (up to 100, plenty for a daily digest). */
+export async function listOpenPulls(repo) {
+  const res = await gh(`/repos/${repo}/pulls?state=open&per_page=100&sort=created&direction=asc`, { headers: headers() });
+  return res.json();
+}
+
+/** The agent's summary comment on a PR, or null if it has not reviewed it. */
+export async function findSummaryComment(repo, number) {
+  const res = await gh(`/repos/${repo}/issues/${number}/comments?per_page=100`, { headers: headers() });
+  return (await res.json()).find((c) => c.body?.includes(MARKER)) || null;
+}
+
+/** Overall human review state: changes_requested beats approved; bots are ignored. */
+export async function getHumanReviewState(repo, number) {
+  const res = await gh(`/repos/${repo}/pulls/${number}/reviews?per_page=100`, { headers: headers() });
+  const latestByUser = new Map();
+  for (const r of await res.json()) {
+    if (r.user?.type === 'Bot') continue;
+    if (['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) latestByUser.set(r.user.login, r.state);
+  }
+  const states = [...latestByUser.values()];
+  if (states.includes('CHANGES_REQUESTED')) return 'changes_requested';
+  if (states.includes('APPROVED')) return 'approved';
+  return null;
+}

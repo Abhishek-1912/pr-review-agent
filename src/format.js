@@ -19,12 +19,42 @@ export function formatInlineComment(c) {
   return parts.join('\n');
 }
 
+// Hidden, machine-readable copy of the result inside the summary comment.
+// The daily digest reads it instead of scraping the visible Markdown.
+const DATA_MARKER = 'pr-review-agent:data';
+
+export function readSummaryData(body) {
+  if (!body) return null;
+  const match = body.match(new RegExp(`<!-- ${DATA_MARKER} (\\{.*?\\}) -->`));
+  if (match) {
+    try { return JSON.parse(match[1]); } catch { /* fall back to the visible text */ }
+  }
+  return readLegacySummary(body);
+}
+
+// Comments posted before the hidden data existed: read the visible text instead.
+function readLegacySummary(body) {
+  if (!body.includes('AI Code Review')) return null;
+  const verdict = /Request changes/.test(body) ? 'request_changes'
+    : /Approve with suggestions/.test(body) ? 'approve_with_suggestions'
+    : /Approve/.test(body) ? 'approve' : null;
+  if (!verdict) return null;
+  const n = (label) => Number(body.match(new RegExp(`(\\d+) ${label}`))?.[1] || 0);
+  return { verdict, counts: { critical: n('critical'), major: n('major'), minor: n('minor') }, sha: null };
+}
+
 /** The overview comment posted on the PR conversation tab. */
-export function formatSummary(review, provider) {
+export function formatSummary(review, provider, headSha = null) {
   const all = [...review.inline, ...review.general];
   const count = (s) => all.filter((c) => c.severity === s).length;
+  const data = {
+    verdict: review.verdict,
+    counts: { critical: count('critical'), major: count('major'), minor: count('minor') },
+    sha: headSha,
+    at: new Date().toISOString(),
+  };
 
-  const lines = ['### 🤖 AI Code Review', '', review.summary || '_No summary provided._', ''];
+  const lines = [`<!-- ${DATA_MARKER} ${JSON.stringify(data)} -->`, '### 🤖 AI Code Review', '', review.summary || '_No summary provided._', ''];
 
   if (all.length) {
     lines.push(

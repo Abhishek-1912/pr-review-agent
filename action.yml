@@ -10,6 +10,9 @@ branding:
   color: purple
 
 inputs:
+  mode:
+    description: "review (review a pull request) or digest (daily summary of open PRs)."
+    default: review
   github-token:
     description: Token used to read the PR and post comments.
     default: ${{ github.token }}
@@ -34,6 +37,15 @@ inputs:
   rules-file:
     description: Markdown file with team review rules, read from the base branch.
     default: .github/review-rules.md
+  slack-webhook-url:
+    description: (digest mode) Slack incoming webhook URL to post the digest to.
+    required: false
+  teams-webhook-url:
+    description: (digest mode) Microsoft Teams Workflows webhook URL to post the digest to.
+    required: false
+  stale-days:
+    description: (digest mode) Flag PRs with no activity for this many days.
+    default: '3'
 
 runs:
   using: composite
@@ -42,10 +54,16 @@ runs:
       with:
         node-version: 24
 
-    - name: Run AI review
+    - name: Run pr-review-agent (${{ inputs.mode }})
       shell: bash
-      run: node "$GITHUB_ACTION_PATH/src/review-pr.js"
+      run: |
+        case "$MODE" in
+          review) node "$GITHUB_ACTION_PATH/src/review-pr.js" ;;
+          digest) node "$GITHUB_ACTION_PATH/src/run-digest.js" ;;
+          *) echo "Unknown mode '$MODE'. Use review or digest." >&2; exit 1 ;;
+        esac
       env:
+        MODE: ${{ inputs.mode }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         AI_PROVIDER: ${{ inputs.ai-provider }}
         GROQ_API_KEY: ${{ inputs.groq-api-key }}
@@ -54,3 +72,6 @@ runs:
         ANTHROPIC_MODEL: ${{ inputs.anthropic-model }}
         REVIEW_IGNORE: ${{ inputs.review-ignore }}
         REVIEW_RULES_FILE: ${{ inputs.rules-file }}
+        SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook-url }}
+        TEAMS_WEBHOOK_URL: ${{ inputs.teams-webhook-url }}
+        STALE_DAYS: ${{ inputs.stale-days }}
