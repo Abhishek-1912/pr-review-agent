@@ -2,7 +2,7 @@ diff --git a/src/routes/users.js b/src/routes/users.js
 index 3b18e51..a9c2f04 100644
 --- a/src/routes/users.js
 +++ b/src/routes/users.js
-@@ -1,12 +1,24 @@
+@@ -1,10 +1,20 @@
  const express = require('express');
  const db = require('../db');
  const router = express.Router();

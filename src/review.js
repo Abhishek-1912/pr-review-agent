@@ -1,8 +1,79 @@
-// review.js — the core agent step: diff in, review out.
+// review.js — the core agent step: diff in, structured review out.
 import { askAI } from './ai.js';
 import { REVIEW_SYSTEM_PROMPT, buildReviewMessage } from './prompt.js';
+import { parseDiff, isCommentable } from './diff.js';
 
+const SEVERITIES = ['critical', 'major', 'minor'];
+const CATEGORIES = ['bug', 'security', 'performance', 'readability'];
+const VERDICTS = ['approve', 'approve_with_suggestions', 'request_changes'];
+
+/**
+ * @returns {Promise<{ summary: string, verdict: string, inline: object[], general: object[] }>}
+ *   inline  = comments GitHub will accept on a specific line
+ *   general = valid issues whose line is not in the diff (shown in the summary instead)
+ */
 export async function reviewDiff(diff) {
-  if (!diff || !diff.trim()) return 'No code changes to review.';
-  return askAI(REVIEW_SYSTEM_PROMPT, buildReviewMessage(diff));
+  const parsed = parseDiff(diff || '');
+  if (!parsed.files.length) {
+    return { summary: 'No code changes to review.', verdict: 'approve', inline: [], general: [] };
+  }
+
+  const reply = await askAI(REVIEW_SYSTEM_PROMPT, buildReviewMessage(parsed.annotated), { json: true });
+  return normalizeReview(parseJson(reply), parsed);
+}
+
+/** Models sometimes wrap JSON in text or ``` fences; recover the object if so. */
+export function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(text.slice(start, end + 1));
+      } catch { /* fall through */ }
+    }
+    throw new Error(`AI did not return valid JSON. Reply started with: ${text.slice(0, 200)}`);
+  }
+}
+
+/** Never trust AI output blindly: clean every field and check lines against the diff. */
+export function normalizeReview(raw, parsed) {
+  const comments = (Array.isArray(raw?.comments) ? raw.comments : [])
+    .filter((c) => c && typeof c.title === 'string' && typeof c.explanation === 'string')
+    .map((c) => {
+      const path = String(c.path || '').replace(/^b\//, '');
+      const line = Number.parseInt(c.line, 10);
+      const existing = parsed.files.find((f) => f.path === path)?.lines.get(line);
+      let suggestion = typeof c.suggestion === 'string' && c.suggestion.trim() ? c.suggestion : null;
+      if (suggestion !== null && typeof existing === 'string') {
+        // Models often drop indentation; reuse the original line's so the fix applies cleanly.
+        if (!/^\s/.test(suggestion)) suggestion = existing.match(/^\s*/)[0] + suggestion;
+        if (suggestion === existing) suggestion = null; // "fix" identical to the code
+      }
+      return {
+        path,
+        line,
+        severity: SEVERITIES.includes(c.severity) ? c.severity : 'minor',
+        category: CATEGORIES.includes(c.category) ? c.category : 'bug',
+        title: c.title.trim(),
+        explanation: c.explanation.trim(),
+        suggestion,
+      };
+    })
+    .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+
+  const inline = comments.filter((c) => isCommentable(parsed, c.path, c.line));
+  const general = comments.filter((c) => !isCommentable(parsed, c.path, c.line));
+
+  let verdict = VERDICTS.includes(raw?.verdict) ? raw.verdict : 'approve_with_suggestions';
+  if (comments.some((c) => c.severity === 'critical')) verdict = 'request_changes';
+
+  return {
+    summary: typeof raw?.summary === 'string' ? raw.summary.trim() : '',
+    verdict,
+    inline,
+    general,
+  };
 }

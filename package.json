@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "review:local": "node --env-file-if-exists=.env src/review-local.js",
-    "review:pr": "node --env-file-if-exists=.env src/review-pr.js"
+    "review:pr": "node --env-file-if-exists=.env src/review-pr.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20"

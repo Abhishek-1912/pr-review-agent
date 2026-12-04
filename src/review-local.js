@@ -5,6 +5,7 @@
 //   git diff | npm run review:local -- -      -> reviews diff from stdin
 import { readFile } from 'node:fs/promises';
 import { reviewDiff } from './review.js';
+import { formatConsole } from './format.js';
 import { currentProvider } from './ai.js';
 
 async function readStdin() {
@@ -18,7 +19,7 @@ const diff = arg === '-' ? await readStdin() : await readFile(arg, 'utf8');
 
 console.log(`Reviewing with provider: ${currentProvider()}\n`);
 try {
-  console.log(await reviewDiff(diff));
+  console.log(formatConsole(await reviewDiff(diff)));
 } catch (err) {
   console.error(`Review failed: ${err.message}`);
   process.exit(1);

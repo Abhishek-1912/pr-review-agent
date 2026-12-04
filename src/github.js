@@ -58,3 +58,41 @@ export async function upsertReviewComment(repo, number, body) {
   const created = await gh(`/repos/${repo}/issues/${number}/comments`, { ...options, method: 'POST' });
   return { action: 'created', url: (await created.json()).html_url };
 }
+
+// Marker for our inline (line-level) comments, so re-runs can clean them up.
+const INLINE_MARKER = '<!-- pr-review-agent:inline -->';
+
+/** Delete inline comments from our previous run (e.g. before reviewing a new push). */
+export async function deleteOldInlineComments(repo, number) {
+  const res = await gh(`/repos/${repo}/pulls/${number}/comments?per_page=100`, { headers: headers() });
+  const old = (await res.json()).filter((c) => c.body?.includes(INLINE_MARKER));
+  for (const c of old) {
+    await gh(`/repos/${repo}/pulls/comments/${c.id}`, { method: 'DELETE', headers: headers() });
+  }
+  return old.length;
+}
+
+/**
+ * Post inline comments as a single PR review, like a human reviewer would.
+ * @param {string} commitId - the PR head commit the line numbers refer to
+ * @param {Array<{ path: string, line: number, body: string }>} comments
+ */
+export async function createInlineReview(repo, number, commitId, comments) {
+  const res = await gh(`/repos/${repo}/pulls/${number}/reviews`, {
+    method: 'POST',
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      commit_id: commitId,
+      // COMMENT (not REQUEST_CHANGES) so the bot gives feedback without blocking merges.
+      event: 'COMMENT',
+      body: `${INLINE_MARKER}\n🤖 AI review: ${comments.length} inline comment(s). The summary is in the conversation tab.`,
+      comments: comments.map((c) => ({
+        path: c.path,
+        line: c.line,
+        side: 'RIGHT', // the new version of the file
+        body: `${INLINE_MARKER}\n${c.body}`,
+      })),
+    }),
+  });
+  return (await res.json()).html_url;
+}

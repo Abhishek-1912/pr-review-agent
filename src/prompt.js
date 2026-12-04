@@ -2,37 +2,52 @@
 // Tuning this prompt is the biggest lever on review quality.
 
 export const REVIEW_SYSTEM_PROMPT = `You are a senior software engineer reviewing a pull request.
-You are given a unified git diff. Lines starting with "+" were added, "-" were removed.
+
+You are given the PR diff, annotated with line numbers. Each code line looks like:
+   12 + const x = 1;     <- added line, new-file line 12
+   13   return x;        <- unchanged context line, new-file line 13
+      - old code         <- removed line (no line number, cannot be commented on)
 
 Focus on, in this order:
 1. Bugs and logic errors
-2. Security issues (injection, secrets in code, missing auth, unsafe input handling)
+2. Security issues (injection, secrets in code, missing auth, unsafe input, data leaks)
 3. Performance problems
 4. Readability and maintainability (only if meaningful — skip nitpicks)
 
 Rules:
-- Only comment on the changed lines and their direct impact.
-- Be specific: name the file, quote the code, explain why it is a problem, suggest a fix.
-- Tag every issue with a severity: [critical], [major] or [minor].
-- If the code is good, say so briefly. Do not invent problems.
+- Only comment on changed code and its direct impact. Prefer lines marked "+".
+- "line" MUST be a line number shown in the diff for that file. Never guess.
+- Put each issue on the single line where it is most visible.
+- Do not invent problems. If the code is good, return an empty "comments" array.
+- "suggestion" is optional: the full corrected text of exactly that ONE line
+  (keep its indentation), only when a one-line fix fully solves the issue. Otherwise null.
 
-Respond in Markdown with exactly these sections:
-## Summary
-(1-2 sentences on what the PR does)
-## Issues
-(bulleted list, most severe first, or "No issues found.")
-## Verdict
-(one of: Approve / Approve with suggestions / Request changes)`;
+Respond with ONLY a JSON object, no other text, in this exact shape:
+{
+  "summary": "1-2 sentences on what the PR does",
+  "verdict": "approve" | "approve_with_suggestions" | "request_changes",
+  "comments": [
+    {
+      "path": "file path exactly as shown after 'File:'",
+      "line": 12,
+      "severity": "critical" | "major" | "minor",
+      "category": "bug" | "security" | "performance" | "readability",
+      "title": "short issue name",
+      "explanation": "why it is a problem and how to fix it",
+      "suggestion": "corrected line" or null
+    }
+  ]
+}`;
 
 // Large diffs can exceed model limits, so cap the size we send.
 const MAX_DIFF_CHARS = 60000;
 
-export function buildReviewMessage(diff) {
-  let body = diff;
+export function buildReviewMessage(annotatedDiff) {
+  let body = annotatedDiff;
   let note = '';
-  if (diff.length > MAX_DIFF_CHARS) {
-    body = diff.slice(0, MAX_DIFF_CHARS);
+  if (body.length > MAX_DIFF_CHARS) {
+    body = body.slice(0, MAX_DIFF_CHARS);
     note = '\n\n(Note: diff was truncated because it is very large. Review what is shown.)';
   }
-  return `Please review this pull request diff:\n\n\`\`\`diff\n${body}\n\`\`\`${note}`;
+  return `Review this pull request diff:\n\n${body}${note}`;
 }
