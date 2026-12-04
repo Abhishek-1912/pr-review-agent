@@ -49,6 +49,18 @@ export function formatSummary(review, provider) {
     lines.push('');
   }
 
+  const skipped = review.skipped || [];
+  if (skipped.length) {
+    lines.push(
+      `<details><summary>Skipped ${skipped.length} generated/ignored file(s)</summary>`,
+      '',
+      ...skipped.map((p) => `- \`${p}\``),
+      '',
+      '</details>',
+      '',
+    );
+  }
+
   lines.push(
     `**Verdict:** ${VERDICT[review.verdict]}`,
     '',
@@ -69,6 +81,7 @@ export function formatConsole(review) {
     out.push('');
   }
   if (!review.inline.length && !review.general.length) out.push('No issues found.');
+  if (review.skipped?.length) out.push(`Skipped ${review.skipped.length} file(s): ${review.skipped.join(', ')}`);
   return out.join('\n');
 }
 
