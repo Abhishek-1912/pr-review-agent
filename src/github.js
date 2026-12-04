@@ -1,0 +1,60 @@
+// github.js — the agent's "tools" for GitHub: read a PR's diff, write a comment.
+// Uses the GitHub REST API directly with fetch, so there are no dependencies.
+
+const API = 'https://api.github.com';
+
+// A hidden marker inside our comment, so on later pushes we can find and
+// update our own comment instead of posting a new one every time.
+const MARKER = '<!-- pr-review-agent -->';
+
+function headers(accept = 'application/vnd.github+json') {
+  const h = {
+    Accept: accept,
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'pr-review-agent',
+  };
+  // A token is required to post comments; public PRs can be read without one.
+  if (process.env.GITHUB_TOKEN) h.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  return h;
+}
+
+async function gh(path, options = {}) {
+  const res = await fetch(`${API}${path}`, options);
+  if (!res.ok) throw new Error(`GitHub API ${options.method || 'GET'} ${path} failed: ${res.status} ${await res.text()}`);
+  return res;
+}
+
+/** Get basic PR info (title, author, draft status). */
+export async function getPullRequest(repo, number) {
+  const res = await gh(`/repos/${repo}/pulls/${number}`, { headers: headers() });
+  return res.json();
+}
+
+/** Get the PR's changes as a unified diff (the same format as `git diff`). */
+export async function getPullRequestDiff(repo, number) {
+  const res = await gh(`/repos/${repo}/pulls/${number}`, {
+    headers: headers('application/vnd.github.diff'),
+  });
+  return res.text();
+}
+
+/** Post the review as a PR comment, or update our earlier comment if one exists. */
+export async function upsertReviewComment(repo, number, body) {
+  const fullBody = `${MARKER}\n${body}`;
+
+  const res = await gh(`/repos/${repo}/issues/${number}/comments?per_page=100`, { headers: headers() });
+  const comments = await res.json();
+  const existing = comments.find((c) => c.body?.includes(MARKER));
+
+  const options = {
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: fullBody }),
+  };
+
+  if (existing) {
+    await gh(`/repos/${repo}/issues/comments/${existing.id}`, { ...options, method: 'PATCH' });
+    return { action: 'updated', url: existing.html_url };
+  }
+  const created = await gh(`/repos/${repo}/issues/${number}/comments`, { ...options, method: 'POST' });
+  return { action: 'created', url: (await created.json()).html_url };
+}

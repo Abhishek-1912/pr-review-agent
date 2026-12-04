@@ -1,0 +1,14 @@
+{
+  "name": "pr-review-agent",
+  "version": "0.1.0",
+  "description": "An AI agent that reviews GitHub pull requests and posts feedback as comments.",
+  "type": "module",
+  "scripts": {
+    "review:local": "node --env-file-if-exists=.env src/review-local.js",
+    "review:pr": "node --env-file-if-exists=.env src/review-pr.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

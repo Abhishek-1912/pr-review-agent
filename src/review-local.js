@@ -1,0 +1,25 @@
+// review-local.js — try the reviewer on your machine, no GitHub needed.
+// Usage:
+//   npm run review:local                      -> reviews examples/sample.diff
+//   npm run review:local -- path/to/file.diff -> reviews any diff file
+//   git diff | npm run review:local -- -      -> reviews diff from stdin
+import { readFile } from 'node:fs/promises';
+import { reviewDiff } from './review.js';
+import { currentProvider } from './ai.js';
+
+async function readStdin() {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+const arg = process.argv[2] || 'examples/sample.diff';
+const diff = arg === '-' ? await readStdin() : await readFile(arg, 'utf8');
+
+console.log(`Reviewing with provider: ${currentProvider()}\n`);
+try {
+  console.log(await reviewDiff(diff));
+} catch (err) {
+  console.error(`Review failed: ${err.message}`);
+  process.exit(1);
+}
