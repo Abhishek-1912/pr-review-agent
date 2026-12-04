@@ -8,14 +8,15 @@ const provider = (process.env.AI_PROVIDER || 'mock').toLowerCase();
  * Send a system prompt + user message to the AI and return its text reply.
  * @param {string} system - instructions for how the AI should behave
  * @param {string} user   - the actual content (e.g. the code diff)
+ * @param {{ json?: boolean }} [options] - json: ask the provider to return a JSON object
  * @returns {Promise<string>}
  */
-export async function askAI(system, user) {
+export async function askAI(system, user, { json = false } = {}) {
   switch (provider) {
     case 'mock':
       return mockReply(user);
     case 'groq':
-      return askGroq(system, user);
+      return askGroq(system, user, json);
     case 'anthropic':
       return askAnthropic(system, user);
     default:
@@ -28,22 +29,32 @@ export function currentProvider() {
 }
 
 // --- Mock: no API key, no network. Lets you build and test the whole pipeline for free.
+// Returns a JSON review with one comment on the first added line it finds.
 function mockReply(user) {
-  const files = [...user.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]);
-  return [
-    '## Summary',
-    `Mock review of ${files.length} file(s): ${files.join(', ') || '(none found)'}.`,
-    '',
-    '## Issues',
-    '- **[minor]** This is a mock review. Set `AI_PROVIDER=groq` in `.env` for a real one.',
-    '',
-    '## Verdict',
-    'Looks fine (mock).',
-  ].join('\n');
+  const files = [...user.matchAll(/^### File: (.+)$/gm)].map((m) => m[1]);
+  const comments = [];
+  const firstFile = user.split(/^### File: /m)[1];
+  const added = firstFile?.match(/^\s*(\d+) \+ /m);
+  if (files.length && added) {
+    comments.push({
+      path: files[0],
+      line: Number(added[1]),
+      severity: 'minor',
+      category: 'readability',
+      title: 'Mock comment',
+      explanation: 'This is a mock review. Set `AI_PROVIDER=groq` in `.env` for a real one.',
+      suggestion: null,
+    });
+  }
+  return JSON.stringify({
+    summary: `Mock review of ${files.length} file(s): ${files.join(', ') || '(none found)'}.`,
+    verdict: 'approve_with_suggestions',
+    comments,
+  });
 }
 
 // --- Groq: free tier, OpenAI-compatible "chat completions" API.
-async function askGroq(system, user) {
+async function askGroq(system, user, json) {
   const apiKey = requireEnv('GROQ_API_KEY');
   const model = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 
@@ -56,6 +67,8 @@ async function askGroq(system, user) {
     body: JSON.stringify({
       model,
       temperature: 0.2, // low = more consistent, less "creative" reviews
+      // JSON mode: Groq guarantees the reply is a valid JSON object.
+      ...(json && { response_format: { type: 'json_object' } }),
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },
