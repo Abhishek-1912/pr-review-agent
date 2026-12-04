@@ -30,6 +30,17 @@ export async function getPullRequest(repo, number) {
   return res.json();
 }
 
+/** Read a file's text at a specific commit. Returns null if the file does not exist. */
+export async function getFileContent(repo, path, ref) {
+  const encoded = path.split('/').map(encodeURIComponent).join('/');
+  const res = await fetch(`${API}/repos/${repo}/contents/${encoded}?ref=${ref}`, {
+    headers: headers('application/vnd.github.raw+json'),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub API GET contents/${path} failed: ${res.status} ${await res.text()}`);
+  return res.text();
+}
+
 /** Get the PR's changes as a unified diff (the same format as `git diff`). */
 export async function getPullRequestDiff(repo, number) {
   const res = await gh(`/repos/${repo}/pulls/${number}`, {

@@ -1,0 +1,56 @@
+# Lets any repository use this agent in a few lines:
+#   - uses: Abhishek-1912/pr-review-agent@v1
+#     with:
+#       groq-api-key: ${{ secrets.GROQ_API_KEY }}
+name: AI PR Review Agent
+description: Reviews pull requests with an LLM and posts inline comments with one-click fixes.
+author: Abhishek-1912
+branding:
+  icon: eye
+  color: purple
+
+inputs:
+  github-token:
+    description: Token used to read the PR and post comments.
+    default: ${{ github.token }}
+  ai-provider:
+    description: "Which AI to use: groq, anthropic or mock."
+    default: groq
+  groq-api-key:
+    description: Groq API key (when ai-provider is groq).
+    required: false
+  groq-model:
+    description: Groq model name.
+    default: openai/gpt-oss-120b
+  anthropic-api-key:
+    description: Anthropic API key (when ai-provider is anthropic).
+    required: false
+  anthropic-model:
+    description: Anthropic model name.
+    default: claude-sonnet-5-5
+  review-ignore:
+    description: Extra files to skip, as comma-separated globs (lockfiles, dist/ etc. are skipped by default).
+    required: false
+  rules-file:
+    description: Markdown file with team review rules, read from the base branch.
+    default: .github/review-rules.md
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+
+    - name: Run AI review
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/src/review-pr.js"
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        AI_PROVIDER: ${{ inputs.ai-provider }}
+        GROQ_API_KEY: ${{ inputs.groq-api-key }}
+        GROQ_MODEL: ${{ inputs.groq-model }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        ANTHROPIC_MODEL: ${{ inputs.anthropic-model }}
+        REVIEW_IGNORE: ${{ inputs.review-ignore }}
+        REVIEW_RULES_FILE: ${{ inputs.rules-file }}

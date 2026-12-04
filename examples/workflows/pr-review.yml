@@ -1,0 +1,22 @@
+# Copy this file to .github/workflows/pr-review.yml in YOUR repository,
+# then add a GROQ_API_KEY secret (Settings -> Secrets and variables -> Actions).
+name: AI PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Abhishek-1912/pr-review-agent@v1
+        with:
+          groq-api-key: ${{ secrets.GROQ_API_KEY }}
+          # Optional:
+          # review-ignore: "docs/**, legacy/**"
+          # rules-file: .github/review-rules.md
