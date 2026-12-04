@@ -15,6 +15,7 @@ import {
 import { reviewDiff } from './review.js';
 import { formatSummary, formatInlineComment, formatConsole } from './format.js';
 import { currentProvider } from './ai.js';
+import { loadRulesFromBase, rulesPath } from './rules.js';
 
 async function getTarget() {
   const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -44,7 +45,11 @@ async function main() {
   const diff = await getPullRequestDiff(repo, number);
   console.log(`Fetched diff: ${diff.length} characters`);
 
-  const review = await reviewDiff(diff);
+  // Rules come from the base branch, so a PR cannot rewrite the rules it is judged by.
+  const rules = await loadRulesFromBase(repo, pr.base.sha);
+  console.log(rules ? `Using team rules from ${rulesPath()} (base branch)` : 'No team rules file found');
+
+  const review = await reviewDiff(diff, { rules });
   console.log(`AI found ${review.inline.length} inline + ${review.general.length} general issue(s)\n`);
   console.log(formatConsole(review));
 

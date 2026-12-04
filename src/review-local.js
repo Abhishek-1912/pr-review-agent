@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { reviewDiff } from './review.js';
 import { formatConsole } from './format.js';
 import { currentProvider } from './ai.js';
+import { loadRulesFromDisk, rulesPath } from './rules.js';
 
 async function readStdin() {
   const chunks = [];
@@ -17,9 +18,10 @@ async function readStdin() {
 const arg = process.argv[2] || 'examples/sample.diff';
 const diff = arg === '-' ? await readStdin() : await readFile(arg, 'utf8');
 
-console.log(`Reviewing with provider: ${currentProvider()}\n`);
+const rules = await loadRulesFromDisk();
+console.log(`Reviewing with provider: ${currentProvider()}${rules ? ` (team rules: ${rulesPath()})` : ''}\n`);
 try {
-  console.log(formatConsole(await reviewDiff(diff)));
+  console.log(formatConsole(await reviewDiff(diff, { rules })));
 } catch (err) {
   console.error(`Review failed: ${err.message}`);
   process.exit(1);

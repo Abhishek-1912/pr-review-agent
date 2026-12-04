@@ -1,4 +1,6 @@
-# Runs the AI reviewer on every pull request and posts the result as a comment.
+# Runs the AI reviewer on every pull request.
+# This repo uses its own action ("uses: ./"), the same way other repos use
+# "Abhishek-1912/pr-review-agent@v1".
 name: AI PR Review
 
 on:
@@ -16,16 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v5
+      - uses: ./
         with:
-          node-version: 24
-
-      - name: Run AI review
-        run: node src/review-pr.js
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'groq' }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GROQ_MODEL: ${{ vars.GROQ_MODEL || 'openai/gpt-oss-120b' }}
-          REVIEW_IGNORE: ${{ vars.REVIEW_IGNORE }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ai-provider: ${{ vars.AI_PROVIDER || 'groq' }}
+          groq-api-key: ${{ secrets.GROQ_API_KEY }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          review-ignore: ${{ vars.REVIEW_IGNORE }}

@@ -5,7 +5,7 @@ import { parseDiff, isCommentable } from './diff.js';
 import { filterDiff, patternsFromEnv } from './filter.js';
 
 const SEVERITIES = ['critical', 'major', 'minor'];
-const CATEGORIES = ['bug', 'security', 'performance', 'readability'];
+const CATEGORIES = ['bug', 'security', 'performance', 'readability', 'convention'];
 const VERDICTS = ['approve', 'approve_with_suggestions', 'request_changes'];
 
 /**
@@ -14,7 +14,7 @@ const VERDICTS = ['approve', 'approve_with_suggestions', 'request_changes'];
  *   general = valid issues whose line is not in the diff (shown in the summary instead)
  *   skipped = files left out of the review (lockfiles, build output, ...)
  */
-export async function reviewDiff(diff) {
+export async function reviewDiff(diff, { rules = null } = {}) {
   const { diff: filtered, skipped } = filterDiff(diff || '', patternsFromEnv());
   const parsed = parseDiff(filtered);
   if (!parsed.files.length) {
@@ -24,8 +24,8 @@ export async function reviewDiff(diff) {
     return { summary, verdict: 'approve', inline: [], general: [], skipped };
   }
 
-  const reply = await askAI(REVIEW_SYSTEM_PROMPT, buildReviewMessage(parsed.annotated), { json: true });
-  return { ...normalizeReview(parseJson(reply), parsed), skipped };
+  const reply = await askAI(REVIEW_SYSTEM_PROMPT, buildReviewMessage(parsed.annotated, rules), { json: true });
+  return { ...normalizeReview(parseJson(reply), parsed), skipped, usedRules: Boolean(rules) };
 }
 
 /** Models sometimes wrap JSON in text or ``` fences; recover the object if so. */
